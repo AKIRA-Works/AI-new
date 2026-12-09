@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>LoreGuard v4 — 設定矛盾・整合性チェックAIエディタ</title>
+  <title>LoreGuard v5 — 設定矛盾・整合性チェックAIエディタ</title>
   <link id="pwaManifest" rel="manifest" href="" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -52,9 +53,9 @@
     .editor-sync-layer {
       font-family: "Noto Serif JP", "Noto Sans JP", serif;
       font-size: 15.5px;
-      line-height: 2.0;
+      line-height: 2.05;
       letter-spacing: 0.03em;
-      padding: 24px 28px 120px 28px;
+      padding: 24px 28px 140px 28px;
       margin: 0;
       border: 0;
       width: 100%;
@@ -85,6 +86,16 @@
       background: rgba(56, 189, 248, 0.28);
     }
 
+    /* 日本語IME変換中の視認性確保 */
+    #editorTextarea.is-composing {
+      color: #f8fafc !important;
+      background-color: rgba(15, 23, 42, 0.86) !important;
+    }
+    html:not(.dark) #editorTextarea.is-composing {
+      color: #0f172a !important;
+      background-color: rgba(255, 255, 255, 0.90) !important;
+    }
+
     #editorBackdrop {
       position: absolute;
       inset: 0;
@@ -93,7 +104,18 @@
       pointer-events: none;
     }
 
-    /* 行高・文字幅を1pxも変えないハイライト装飾 */
+    /* カーソル座標計測用ミラー要素 */
+    #caretMirror {
+      position: absolute;
+      top: 0;
+      left: 0;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: -1;
+      height: auto !important;
+    }
+
+    /* 行高・文字幅を変えない波線ハイライト装飾 */
     .hl-high {
       background-color: rgba(244, 63, 94, 0.22);
       text-decoration: underline wavy #f43f5e;
@@ -120,22 +142,30 @@
       background-color: rgba(56, 189, 248, 0.34) !important;
     }
 
-    /* 変更段落インジケータ用 */
+    /* 変更段落インジケータ */
     .diff-para-marker {
-      background: linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.03) 100%);
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.02) 100%);
       border-radius: 3px;
     }
 
-    /* ポップオーバー＆モーダルアニメーション */
+    /* 縦書き推敲ビュー */
+    .writing-vertical {
+      writing-mode: vertical-rl;
+      -webkit-writing-mode: vertical-rl;
+      text-orientation: upright;
+      font-family: "Noto Serif JP", serif;
+      line-height: 2.1;
+      letter-spacing: 0.06em;
+    }
+
     @keyframes popIn {
-      from { opacity: 0; transform: translateY(6px) scale(0.98); }
+      from { opacity: 0; transform: translateY(5px) scale(0.98); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
     .animate-pop {
-      animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: popIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
-    /* モバイルタブ切り替え制御 */
     @media (max-width: 1023px) {
       .mobile-pane-hidden {
         display: none !important;
@@ -157,12 +187,12 @@
         <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-sky-500 flex items-center justify-center text-white font-bold text-xs shadow-sm">
           LG
         </div>
-        <span class="font-bold text-sm tracking-tight hidden md:inline">LoreGuard <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 dark:text-indigo-400">v4</span></span>
+        <span class="font-bold text-sm tracking-tight hidden md:inline">LoreGuard <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 dark:text-indigo-400">v5</span></span>
       </div>
 
       <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block"></div>
 
-      <select id="projectSelect" title="作品切り替え" class="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 text-xs font-medium max-w-[160px] sm:max-w-[230px] truncate focus:outline-none focus:ring-1 focus:ring-indigo-500">
+      <select id="projectSelect" title="作品切り替え" class="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 text-xs font-medium max-w-[150px] sm:max-w-[220px] truncate focus:outline-none focus:ring-1 focus:ring-indigo-500">
       </select>
 
       <button id="btnNewProject" title="新しい作品を作成" class="px-2 py-1 rounded-md text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">
@@ -178,14 +208,19 @@
         <span id="undoCountBadge" class="text-[10px] font-mono px-1 rounded bg-slate-200 dark:bg-slate-700">0</span>
       </button>
 
+      <!-- 縦書き推敲ビュー -->
+      <button id="btnOpenVerticalView" title="縦書きプレビューで推敲する" class="px-2.5 py-1 rounded-md text-xs font-medium bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/20 flex items-center gap-1 transition">
+        <span>📜 縦書き</span>
+      </button>
+
       <!-- キャラ状態マトリクス＆相関図 -->
-      <button id="btnOpenMatrix" title="全章キャラ状態マトリクス＆相関図" class="px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1 transition">
-        <span>📊 俯瞰マトリクス</span>
+      <button id="btnOpenMatrix" title="全章キャラ状態マトリクス＆相関図" class="hidden sm:flex px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 items-center gap-1 transition">
+        <span>📊 俯瞰表</span>
       </button>
 
       <!-- シリーズ設定共有 -->
-      <button id="btnOpenUniverseImport" title="他作品から世界観・キャラ設定をインポート" class="hidden md:flex px-2.5 py-1 rounded-md text-xs font-medium bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 items-center gap-1 transition">
-        <span>🔗 シリーズ設定共有</span>
+      <button id="btnOpenUniverseImport" title="他作品から世界観・キャラ設定をインポート" class="hidden xl:flex px-2.5 py-1 rounded-md text-xs font-medium bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 items-center gap-1 transition">
+        <span>🔗 設定共有</span>
       </button>
 
       <!-- バックアップ・ファイル入出力 -->
@@ -237,9 +272,14 @@
         <!-- 章リストヘッダ -->
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-600 dark:text-slate-300">エピソード一覧</span>
-          <button id="btnAddChapter" class="px-2 py-1 rounded text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition">
-            ＋ 章を追加
-          </button>
+          <div class="flex items-center gap-1">
+            <button id="btnOpenHistory" title="この章の保存世代スナップショットを復元" class="px-2 py-1 rounded text-[11px] font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+              🕒 履歴
+            </button>
+            <button id="btnAddChapter" class="px-2 py-1 rounded text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition">
+              ＋ 章を追加
+            </button>
+          </div>
         </div>
 
         <!-- 章カードリスト -->
@@ -249,7 +289,7 @@
         <div class="mt-auto pt-2 border-t border-slate-200 dark:border-slate-800">
           <div class="flex items-center justify-between mb-1.5 gap-1">
             <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
-              📝 要約・時系列ログ (<span id="selectedChapterSummaryTitle" class="text-indigo-500">第1章</span>)
+              📝 要約・時系列 (<span id="selectedChapterSummaryTitle" class="text-indigo-500">第1章</span>)
             </span>
             <button id="btnAutoSummarize" class="px-2 py-0.5 rounded text-[11px] font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border border-sky-500/30 shrink-0 transition">
               ✨ AI自動要約
@@ -260,7 +300,7 @@
       </div>
 
       <!-- [左タブ2] 設定DB -->
-      <div id="tabContentSettings" class="hidden flex-1 flex flex-col overflow-hidden p-3 gap-2.5">
+      <div id="tabContentSettings" class="hidden flex-1 flex flex-col overflow-hidden p-3 gap-2">
         <!-- 検索＆フィルタ -->
         <div class="flex gap-1.5">
           <input id="settingSearchInput" type="text" placeholder="設定名・呼称・内容で検索..." class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500" />
@@ -278,14 +318,19 @@
           <button id="btnExtractSettings" class="px-2 py-1.5 rounded-md text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition">
             🪄 本文から自動抽出
           </button>
-          <button id="btnImportFromProject" class="px-2 py-1.5 rounded-md text-[11px] font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 transition">
-            🔗 他作品から取込
+          <button id="btnAuditSettingsDb" class="px-2 py-1.5 rounded-md text-[11px] font-semibold bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/30 transition">
+            🧹 重複・矛盾AI整理
           </button>
         </div>
 
-        <button id="btnAddSetting" class="w-full py-1.5 rounded-md text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
-          ＋ 新しい設定を登録
-        </button>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btnImportFromProject" class="col-span-1 py-1.5 rounded-md text-[11px] font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 transition">
+            🔗 他作品取込
+          </button>
+          <button id="btnAddSetting" class="col-span-2 py-1.5 rounded-md text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+            ＋ 新しい設定を登録
+          </button>
+        </div>
 
         <!-- 設定リスト -->
         <div id="settingList" class="flex-1 overflow-y-auto flex flex-col gap-2 pr-0.5"></div>
@@ -322,18 +367,19 @@
             </div>
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
-            章ごとの現在地・負傷・魔法制限・所持品を記録すると、次章以降の矛盾を自動検出します。
+            章ごとの現在地・負傷・能力制限・所持品を記録すると、次章以降の矛盾を自動検出します。
           </p>
           <div id="charStateList" class="flex flex-col gap-1.5"></div>
         </div>
       </div>
     </aside>
-<!-- ==================== [PART 1/3 ここまで] 中盤へ続く ==================== -->
-<!-- ==================== [PART 2/3 ここから] ==================== -->
+<!-- ==================== [PART 1/5 ここまで] Part 2/5 へ続く ==================== -->
+
+<!-- ==================== [PART 2/5 ここから] ==================== -->
 
     <!-- ==================== 中央ペイン：統合リアルタイム執筆＆波線ハイライトエディタ ==================== -->
     <section id="paneCenter" class="flex-1 flex flex-col bg-white dark:bg-slate-950 min-w-0 h-full relative">
-      <!-- エディタ上部ツールバー（1段目：章タイトル＆文字数＆ルビ設定） -->
+      <!-- エディタ上部ツールバー（1段目：章タイトル＆ルビ設定＆文字数） -->
       <div class="px-3 sm:px-5 py-2 border-b border-slate-200 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50 shrink-0">
         <div class="flex items-center gap-2 flex-1 min-w-[180px]">
           <span class="text-xs font-mono text-slate-400 shrink-0">#</span>
@@ -396,14 +442,17 @@
 
       <!-- 統合リアルタイム執筆＆波線ハイライト領域 -->
       <div id="editorWrapper" class="flex-1 relative overflow-hidden bg-white dark:bg-slate-950">
+        <!-- 非表示：カーソル座標計測用ミラー要素（ポップオーバー追従用） -->
+        <div id="caretMirror" aria-hidden="true" class="editor-sync-layer"></div>
+
         <!-- 背面：ハイライト波線＆本文テキスト描画レイヤー（スクロール同期） -->
         <div id="editorBackdrop" aria-hidden="true" class="editor-sync-layer text-slate-800 dark:text-slate-100"></div>
 
-        <!-- 前面：透明テキスト入力レイヤー（キャレット・選択・編集担当） -->
+        <!-- 前面：透明テキスト入力レイヤー（IME変換中は自動可視化） -->
         <textarea id="editorTextarea" spellcheck="false" placeholder="ここに小説・シナリオの本文を執筆、または貼り付けてください。&#10;チェック後は文字を入力しながらリアルタイムに波線ハイライトと修正ポップオーバーが動作します。"></textarea>
 
-        <!-- インライン校閲・Diff修正ポップオーバー -->
-        <div id="inlinePopover" class="hidden absolute z-30 w-[320px] sm:w-[370px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl p-3.5 animate-pop">
+        <!-- インライン校閲・Diff修正ポップオーバー（クリック位置追従） -->
+        <div id="inlinePopover" class="hidden absolute z-30 w-[310px] sm:w-[370px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl p-3.5 animate-pop">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-1.5 min-w-0">
               <span id="popoverSeverityBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0">矛盾</span>
@@ -435,13 +484,18 @@
         </div>
       </div>
 
-      <!-- エディタ下部ステータスバー -->
-      <div class="h-7 px-3 sm:px-5 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-        <div class="flex items-center gap-3">
-          <span id="saveStatusLabel">● 自動保存済み</span>
-          <span class="hidden sm:inline">💡 波線箇所をクリックするとその場で差分プレビュー＆修正できます</span>
+      <!-- エディタ下部ステータスバー（保存状態・ローカル文体解析・カーソル位置） -->
+      <div class="h-8 px-3 sm:px-5 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="saveStatusLabel" class="truncate">● 自動保存済み</span>
+          <span class="text-slate-300 dark:text-slate-700">|</span>
+          <span id="dialogueRatioBadge" title="会話文（「」内）と地の文の比率" class="font-mono shrink-0">💬 セリフ率 0%</span>
+          <button id="btnOpenStyleCheck" title="AIを使わずに表記ゆれ・連続語尾をローカル検出します" class="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1 shrink-0 transition">
+            <span>📝 表記ゆれ</span>
+            <span id="styleIssueCountBadge" class="font-mono text-[10px] font-bold">0</span>
+          </button>
         </div>
-        <div id="cursorPosLabel" class="font-mono">0文字目</div>
+        <div id="cursorPosLabel" class="font-mono shrink-0">0文字目</div>
       </div>
     </section>
 
@@ -459,7 +513,7 @@
       </div>
 
       <!-- [右タブ1] 指摘・矛盾リスト -->
-      <div id="tabContentIssues" class="flex-1 flex flex-col overflow-hidden p-3 gap-2.5">
+      <div id="tabContentIssues" class="flex-1 flex flex-col overflow-hidden p-3 gap-2">
         <!-- フィルタ＆例外リスト管理 -->
         <div class="flex items-center justify-between gap-1.5 shrink-0">
           <div class="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md text-[11px] font-medium">
@@ -472,6 +526,12 @@
             <span id="exceptionCountBadge" class="font-mono text-[10px] px-1 rounded bg-slate-200 dark:bg-slate-700">0</span>
           </button>
         </div>
+
+        <!-- 一括修正ボタン -->
+        <button id="btnBatchApplyOpen" disabled class="w-full py-1.5 px-2.5 rounded-md text-[11px] font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-1.5 shrink-0 transition">
+          <span>⚡ 修正案がある指摘を一括適用</span>
+          <span id="batchApplyCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-indigo-600 text-white">0</span>
+        </button>
 
         <!-- 指摘カード一覧 -->
         <div id="issueList" class="flex-1 overflow-y-auto flex flex-col gap-2.5 pr-0.5"></div>
@@ -522,6 +582,9 @@
       <span>🚨 指摘・チャット <span id="mobileIssueBadge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white">0</span></span>
     </button>
   </nav>
+<!-- ==================== [PART 2/5 ここまで] Part 3/5 へ続く ==================== -->
+
+<!-- ==================== [PART 3/5 ここから] ==================== -->
 
   <!-- ==================== モーダル群 ==================== -->
 
@@ -597,7 +660,7 @@
         <h3 class="text-base font-bold">🪄 本文から抽出された設定・新事実・伏線候補</h3>
         <button data-close-modal="modalExtractResult" class="text-slate-400 hover:text-slate-200">✕</button>
       </div>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">内容を確認・編集して、設定DBへの新規登録・既存設定への追記・伏線リストへの追加を行えます。</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">内容を確認・編集して、設定DBへの新規登録や伏線リストへの追加を行えます。</p>
       <div id="extractResultList" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
       <div class="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
         <button data-close-modal="modalExtractResult" class="px-4 py-1.5 rounded-md text-xs font-bold bg-slate-800 text-white">閉じる</button>
@@ -605,7 +668,22 @@
     </div>
   </div>
 
-  <!-- 4. 他作品からのシリーズ設定共有インポートモーダル -->
+  <!-- 4. 設定DB内の重複・矛盾AI整理モーダル -->
+  <div id="modalAuditSettings" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold">🧹 設定DB内の重複・矛盾AI監査レポート</h3>
+        <button data-close-modal="modalAuditSettings" class="text-slate-400 hover:text-slate-200">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">設定項目同士の重複や記述の食い違いをAIが検出しました。統合案を確認してワンクリックで整理できます。</p>
+      <div id="auditResultList" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+      <div class="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button data-close-modal="modalAuditSettings" class="px-4 py-1.5 rounded-md text-xs font-bold bg-slate-800 text-white">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 他作品からのシリーズ設定共有インポートモーダル -->
   <div id="modalUniverseImport" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
       <div class="flex items-center justify-between mb-2">
@@ -625,7 +703,7 @@
     </div>
   </div>
 
-  <!-- 5. 伏線登録・編集モーダル -->
+  <!-- 6. 伏線登録・編集モーダル -->
   <div id="modalForeshadow" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl animate-pop">
       <h3 class="text-base font-bold mb-3">🧵 伏線の登録・編集</h3>
@@ -663,7 +741,7 @@
     </div>
   </div>
 
-  <!-- 6. キャラ状態記録モーダル -->
+  <!-- 7. キャラ状態記録モーダル -->
   <div id="modalCharState" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl animate-pop">
       <h3 class="text-base font-bold mb-3">📍 章ごとのキャラ状態・所持品を記録</h3>
@@ -697,7 +775,7 @@
     </div>
   </div>
 
-  <!-- 7. 全章キャラ状態マトリクス表＆簡易相関図モーダル -->
+  <!-- 8. 全章キャラ状態マトリクス表＆簡易相関図モーダル -->
   <div id="modalMatrix" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-5xl w-full max-h-[88vh] flex flex-col p-5 shadow-2xl animate-pop">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -716,7 +794,80 @@
     </div>
   </div>
 
-  <!-- 8. 意図的な表現（例外リスト）登録・管理モーダル -->
+  <!-- 9. 縦書き推敲ビューモーダル -->
+  <div id="modalVerticalView" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-[#faf8f5] text-slate-900 dark:bg-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl max-w-5xl w-full h-[88vh] flex flex-col p-4 sm:p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-sm font-bold">📜 縦書き推敲プレビュー</span>
+          <span id="verticalViewTitle" class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold truncate"></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <select id="verticalFontSizeSelect" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs">
+            <option value="15px">文字: 小</option>
+            <option value="17px" selected>文字: 標準</option>
+            <option value="20px">文字: 大</option>
+          </select>
+          <button data-close-modal="modalVerticalView" class="px-3 py-1 rounded-md text-xs font-bold bg-slate-800 text-white dark:bg-slate-700">✕ 閉じる</button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-x-auto overflow-y-hidden p-6 flex justify-end">
+        <div id="verticalViewBody" class="writing-vertical h-full text-[17px] whitespace-pre-wrap select-text"></div>
+      </div>
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 flex justify-between shrink-0">
+        <span>← 横スクロール（右から左）で読み進めます</span>
+        <span>Web小説投稿・電子書籍化前のリズム確認用</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. ローカル表記ゆれ・文体チェック詳細モーダル -->
+  <div id="modalStyleCheck" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-lg w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold">📝 表記ゆれ・文体ローカル診断（AIコストゼロ）</h3>
+        <button data-close-modal="modalStyleCheck" class="text-slate-400 hover:text-slate-200">✕</button>
+      </div>
+      <p id="styleCheckSummary" class="text-xs text-slate-500 dark:text-slate-400 mb-3"></p>
+      <div id="styleCheckResultList" class="flex-1 overflow-y-auto space-y-2 text-xs pr-1"></div>
+      <div class="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button data-close-modal="modalStyleCheck" class="px-4 py-1.5 rounded-md text-xs font-bold bg-slate-800 text-white">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11. 一括修正適用プレビューモーダル -->
+  <div id="modalBatchApply" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold">⚡ 修正案の一括適用プレビュー</h3>
+        <button data-close-modal="modalBatchApply" class="text-slate-400 hover:text-slate-200">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">適用したい修正項目にチェックを入れて実行します（適用後も「元に戻す」で一括復元できます）。</p>
+      <div id="batchApplyList" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs"></div>
+      <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button data-close-modal="modalBatchApply" class="px-3 py-1.5 rounded-md text-xs bg-slate-100 dark:bg-slate-800">キャンセル</button>
+        <button id="btnConfirmBatchApply" class="px-4 py-1.5 rounded-md text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white">選択した修正をすべて適用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12. 章の保存世代スナップショット履歴モーダル -->
+  <div id="modalHistory" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold">🕒 章の自動保存スナップショット履歴（<span id="historyChapterTitle" class="text-indigo-500"></span>）</h3>
+        <button data-close-modal="modalHistory" class="text-slate-400 hover:text-slate-200">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">IndexedDBに保存された過去世代の本文へ復元できます。</p>
+      <div id="historySnapshotList" class="flex-1 overflow-y-auto space-y-2 text-xs pr-1"></div>
+      <div class="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button data-close-modal="modalHistory" class="px-4 py-1.5 rounded-md text-xs font-bold bg-slate-800 text-white">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 13. 意図的な表現（例外リスト）登録・管理モーダル -->
   <div id="modalException" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-lg w-full max-h-[85vh] flex flex-col p-5 shadow-2xl animate-pop">
       <div class="flex items-center justify-between mb-2">
@@ -725,7 +876,6 @@
       </div>
       <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">ここに登録された表現は「作家の意図的な演出（キャラの嘘・回想・伏線など）」として記憶され、次回のAIチェックで重複指摘されなくなります。</p>
 
-      <!-- 新規例外登録フォーム（指摘カードから開いた時に表示） -->
       <div id="newExceptionFormBox" class="hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 mb-3 space-y-2 text-xs">
         <input type="hidden" id="exceptionIssueId" />
         <div class="font-semibold text-indigo-500">対象テキスト：<span id="exceptionTargetQuote" class="font-serif text-slate-700 dark:text-slate-200"></span></div>
@@ -743,12 +893,11 @@
         </div>
       </div>
 
-      <!-- 登録済み例外リスト -->
       <div id="exceptionListContainer" class="flex-1 overflow-y-auto space-y-2 text-xs"></div>
     </div>
   </div>
 
-  <!-- 9. バックアップ・ファイル入出力モーダル -->
+  <!-- 14. バックアップ・ファイル入出力モーダル -->
   <div id="modalBackup" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl animate-pop">
       <div class="flex items-center justify-between mb-3">
@@ -771,7 +920,7 @@
 
         <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="font-bold">🗄️ 全作品・設定DB丸ごとバックアップ（JSON）</div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">全作品・設定DB・要約・伏線・状態ログ・例外リストを保存します。</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">IndexedDB内の全作品・設定DB・要約・伏線・状態ログ・例外リストを保存します。</p>
           <div class="flex flex-wrap gap-2">
             <button id="btnExportJson" class="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
               💾 JSONバックアップを保存
@@ -784,14 +933,14 @@
         </div>
 
         <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center">
-          <button id="btnResetSampleData" class="text-[11px] text-rose-500 hover:underline">初期サンプルデータに戻す</button>
+          <button id="btnResetSampleData" class="text-[11px] text-rose-500 hover:underline">全データを初期化（空のプロジェクトに戻す）</button>
           <button data-close-modal="modalBackup" class="px-3 py-1.5 rounded-md bg-slate-200 dark:bg-slate-800 font-medium">閉じる</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 10. AI接続・APIキー／プロキシ設定モーダル -->
+  <!-- 15. AI接続・APIキー／プロキシ設定モーダル -->
   <div id="modalApiSettings" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-md w-full p-5 shadow-2xl animate-pop">
       <div class="flex items-center justify-between mb-3">
@@ -811,7 +960,7 @@
           <div>
             <label class="block font-semibold mb-1">Gemini API キー</label>
             <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-2 font-mono" />
-            <p class="text-[11px] text-slate-400 mt-1">キーはお使いのブラウザ（localStorage）内にのみ保存されます。</p>
+            <p class="text-[11px] text-slate-400 mt-1">キーはお使いのブラウザ内にのみ保存されます。</p>
           </div>
           <div>
             <label class="block font-semibold mb-1">使用モデル</label>
@@ -839,13 +988,19 @@
       </div>
     </div>
   </div>
-<!-- ==================== [PART 2/3 ここまで] 後半へ続く ==================== -->
-<!-- ==================== [PART 3/3 ここから] ==================== -->
+<!-- ==================== [PART 3/5 ここまで] Part 4/5 へ続く ==================== -->
+
+<!-- ==================== [PART 4/5 ここから] ==================== -->
   <script>
     (() => {
       'use strict';
 
-      const STORAGE_KEY = 'loreguard_v4_clean_state';
+      const DB_NAME = 'LoreGuardV5DB';
+      const DB_VERSION = 1;
+      const STORE_STATE = 'app_state';
+      const STORE_SNAPSHOTS = 'chapter_snapshots';
+      const FALLBACK_LS_KEY = 'loreguard_v5_fallback';
+
       const $ = (id) => document.getElementById(id);
       const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -857,7 +1012,249 @@
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
 
-      // ルビ・傍点除去（文字位置マップ付き）
+      // ==================== IndexedDB 大容量ストレージ基盤 ====================
+      let dbInstance = null;
+
+      function openDb() {
+        if (dbInstance) return Promise.resolve(dbInstance);
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) {
+            reject(new Error('IndexedDB not supported'));
+            return;
+          }
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(STORE_STATE)) {
+              db.createObjectStore(STORE_STATE);
+            }
+            if (!db.objectStoreNames.contains(STORE_SNAPSHOTS)) {
+              const snapStore = db.createObjectStore(STORE_SNAPSHOTS, { keyPath: 'id' });
+              snapStore.createIndex('chapterId', 'chapterId', { unique: false });
+            }
+          };
+          req.onsuccess = (e) => {
+            dbInstance = e.target.result;
+            resolve(dbInstance);
+          };
+          req.onerror = (e) => reject(e.target.error);
+        });
+      }
+
+      async function idbLoadState() {
+        try {
+          const db = await openDb();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(STORE_STATE, 'readonly');
+            const req = tx.objectStore(STORE_STATE).get('root');
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          });
+        } catch {
+          try {
+            const raw = localStorage.getItem(FALLBACK_LS_KEY);
+            return raw ? JSON.parse(raw) : null;
+          } catch {
+            return null;
+          }
+        }
+      }
+
+      async function idbSaveState(data) {
+        try {
+          const db = await openDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_STATE, 'readwrite');
+            tx.objectStore(STORE_STATE).put(data, 'root');
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch {
+          localStorage.setItem(FALLBACK_LS_KEY, JSON.stringify(data));
+        }
+      }
+
+      // 章ごとの世代スナップショット保存（直近8世代保持）
+      async function saveChapterSnapshot(chapter, note = '自動スナップショット') {
+        if (!chapter || !chapter.content || !chapter.content.trim()) return;
+        try {
+          const db = await openDb();
+          const existing = await getChapterSnapshots(chapter.id);
+          if (existing.length > 0 && existing[0].content === chapter.content) return;
+
+          const snap = {
+            id: uid(),
+            chapterId: chapter.id,
+            title: chapter.title,
+            content: chapter.content,
+            note,
+            createdAt: Date.now()
+          };
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
+            const store = tx.objectStore(STORE_SNAPSHOTS);
+            store.put(snap);
+            if (existing.length >= 8) {
+              existing.slice(7).forEach((old) => store.delete(old.id));
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) {
+          console.warn('Snapshot save skipped:', e);
+        }
+      }
+
+      async function getChapterSnapshots(chapterId) {
+        try {
+          const db = await openDb();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(STORE_SNAPSHOTS, 'readonly');
+            const idx = tx.objectStore(STORE_SNAPSHOTS).index('chapterId');
+            const req = idx.getAll(chapterId);
+            req.onsuccess = () => {
+              const list = req.result || [];
+              list.sort((a, b) => b.createdAt - a.createdAt);
+              resolve(list);
+            };
+            req.onerror = () => resolve([]);
+          });
+        } catch {
+          return [];
+        }
+      }
+
+      // ==================== アプリ状態管理（サンプル省略・軽量初期状態） ====================
+      function createInitialState() {
+        const projId = uid();
+        const chId = uid();
+        return {
+          theme: 'dark',
+          apiConfig: {
+            mode: 'direct',
+            apiKey: '',
+            model: 'gemini-2.5-flash',
+            proxyUrl: '',
+            proxyPasscode: ''
+          },
+          activeProjectId: projId,
+          projects: [
+            {
+              id: projId,
+              title: '無題の作品',
+              synopsis: '',
+              activeChapterId: chId,
+              settings: [],
+              chapters: [
+                {
+                  id: chId,
+                  title: '第1章',
+                  content: '',
+                  summary: '',
+                  lastCheckedContent: '',
+                  issues: []
+                }
+              ],
+              foreshadows: [],
+              characterStates: [],
+              exceptions: []
+            }
+          ]
+        };
+      }
+
+      let state = createInitialState();
+      let undoStack = [];
+      let issueFilter = 'open';
+      let activePopoverIssueId = null;
+      let isComposing = false;
+      let saveTimer = null;
+      let snapshotTimer = null;
+      let cachedStyleIssues = [];
+
+      function saveState(label = '● IndexedDB保存済み') {
+        idbSaveState(state)
+          .then(() => {
+            $('saveStatusLabel').textContent = label;
+          })
+          .catch(() => {
+            $('saveStatusLabel').textContent = '⚠ 保存エラー';
+          });
+      }
+
+      function scheduleSave() {
+        $('saveStatusLabel').textContent = '○ 保存中...';
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => saveState('● IndexedDB保存済み'), 350);
+
+        clearTimeout(snapshotTimer);
+        snapshotTimer = setTimeout(() => {
+          saveChapterSnapshot(getActiveChapter(), '執筆自動バックアップ');
+        }, 12000);
+      }
+
+      const getActiveProject = () =>
+        state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0];
+
+      const getActiveChapter = () => {
+        const proj = getActiveProject();
+        return proj.chapters.find((c) => c.id === proj.activeChapterId) || proj.chapters[0];
+      };
+
+      function showToast(msg, type = 'info') {
+        const colors = {
+          info: 'bg-slate-900 text-white border-slate-700',
+          success: 'bg-emerald-950 text-emerald-100 border-emerald-700',
+          warn: 'bg-amber-950 text-amber-100 border-amber-700',
+          error: 'bg-rose-950 text-rose-100 border-rose-700'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-3.5 py-2.5 rounded-lg border text-xs font-medium shadow-xl animate-pop ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        $('toastContainer').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 3200);
+      }
+
+      // ==================== Undo履歴管理 ====================
+      function pushUndoSnapshot(description) {
+        const ch = getActiveChapter();
+        undoStack.push({
+          chapterId: ch.id,
+          content: ch.content,
+          issues: JSON.parse(JSON.stringify(ch.issues || [])),
+          description
+        });
+        if (undoStack.length > 30) undoStack.shift();
+        updateUndoButton();
+      }
+
+      function updateUndoButton() {
+        $('btnUndo').disabled = undoStack.length === 0;
+        $('undoCountBadge').textContent = undoStack.length;
+      }
+
+      function executeUndo() {
+        if (undoStack.length === 0) return;
+        const snap = undoStack.pop();
+        const proj = getActiveProject();
+        const ch = proj.chapters.find((c) => c.id === snap.chapterId);
+        if (ch) {
+          proj.activeChapterId = ch.id;
+          ch.content = snap.content;
+          ch.issues = snap.issues;
+          hidePopover();
+          renderAll();
+          saveState('● 元に戻しました');
+          showToast(`直前の操作（${snap.description}）を元に戻しました`, 'info');
+        }
+        updateUndoButton();
+      }
+
+      // ==================== ルビ処理・引用位置マッチング・Diff生成 ====================
       function stripRubyWithMap(text) {
         let clean = '';
         const map = [];
@@ -900,143 +1297,6 @@
         return { clean, map };
       }
 
-      // サンプルなしの空初期状態
-      function createInitialState() {
-        const projId = uid();
-        const chId = uid();
-        return {
-          theme: 'dark',
-          apiConfig: {
-            mode: 'direct',
-            apiKey: '',
-            model: 'gemini-2.5-flash',
-            proxyUrl: '',
-            proxyPasscode: ''
-          },
-          activeProjectId: projId,
-          projects: [
-            {
-              id: projId,
-              title: '無題の作品',
-              synopsis: '',
-              activeChapterId: chId,
-              settings: [],
-              chapters: [
-                {
-                  id: chId,
-                  title: '第1章',
-                  content: '',
-                  summary: '',
-                  lastCheckedContent: '',
-                  issues: []
-                }
-              ],
-              foreshadows: [],
-              characterStates: [],
-              exceptions: []
-            }
-          ]
-        };
-      }
-
-      let state = loadState();
-      let undoStack = [];
-      let issueFilter = 'open';
-      let activePopoverIssueId = null;
-      let saveTimer = null;
-
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
-              return parsed;
-            }
-          }
-        } catch (e) {
-          console.warn('State load fallback:', e);
-        }
-        return createInitialState();
-      }
-
-      function saveState(label = '● 自動保存済み') {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          $('saveStatusLabel').textContent = label;
-        } catch (e) {
-          $('saveStatusLabel').textContent = '⚠ 保存容量超過';
-        }
-      }
-
-      function scheduleSave() {
-        $('saveStatusLabel').textContent = '○ 保存中...';
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => saveState('● 自動保存済み'), 400);
-      }
-
-      const getActiveProject = () =>
-        state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0];
-
-      const getActiveChapter = () => {
-        const proj = getActiveProject();
-        return proj.chapters.find((c) => c.id === proj.activeChapterId) || proj.chapters[0];
-      };
-
-      function showToast(msg, type = 'info') {
-        const colors = {
-          info: 'bg-slate-900 text-white border-slate-700',
-          success: 'bg-emerald-950 text-emerald-100 border-emerald-700',
-          warn: 'bg-amber-950 text-amber-100 border-amber-700',
-          error: 'bg-rose-950 text-rose-100 border-rose-700'
-        };
-        const el = document.createElement('div');
-        el.className = `pointer-events-auto px-3.5 py-2.5 rounded-lg border text-xs font-medium shadow-xl animate-pop ${colors[type] || colors.info}`;
-        el.textContent = msg;
-        $('toastContainer').appendChild(el);
-        setTimeout(() => {
-          el.style.opacity = '0';
-          el.style.transition = 'opacity 0.2s';
-          setTimeout(() => el.remove(), 220);
-        }, 3200);
-      }
-
-      // Undo履歴
-      function pushUndoSnapshot(description) {
-        const ch = getActiveChapter();
-        undoStack.push({
-          chapterId: ch.id,
-          content: ch.content,
-          issues: JSON.parse(JSON.stringify(ch.issues || [])),
-          description
-        });
-        if (undoStack.length > 25) undoStack.shift();
-        updateUndoButton();
-      }
-
-      function updateUndoButton() {
-        $('btnUndo').disabled = undoStack.length === 0;
-        $('undoCountBadge').textContent = undoStack.length;
-      }
-
-      function executeUndo() {
-        if (undoStack.length === 0) return;
-        const snap = undoStack.pop();
-        const proj = getActiveProject();
-        const ch = proj.chapters.find((c) => c.id === snap.chapterId);
-        if (ch) {
-          proj.activeChapterId = ch.id;
-          ch.content = snap.content;
-          ch.issues = snap.issues;
-          hidePopover();
-          renderAll();
-          saveState('● 元に戻しました');
-          showToast(`直前の操作（${snap.description}）を元に戻しました`, 'info');
-        }
-        updateUndoButton();
-      }
-
-      // 引用位置の多段階検索
       function findQuoteRange(text, quote) {
         if (!text || !quote) return null;
         const exactIdx = text.indexOf(quote);
@@ -1059,7 +1319,6 @@
         return null;
       }
 
-      // 文字単位DiffHTML
       function buildDiffHtml(oldStr, newStr) {
         if (!newStr) return `<span class="text-slate-400">（修正案なし・手動確認推奨）</span>`;
         let p = 0;
@@ -1095,7 +1354,90 @@
         return changed;
       }
 
-      // ==================== リアルタイムオーバーレイ描画同期 ====================
+      // ==================== ローカル文体・表記ゆれ・セリフ率解析 ====================
+      const ORTHO_PAIRS = [
+        ['事', 'こと', /(?<![一-龠々])事(?=[がをにへもはだでと])/g, /こと(?=[がをにへもはだでと])/g],
+        ['時', 'とき', /(?<![一-龠々])時(?=[がをにへもはだでと])/g, /とき(?=[がをにへもはだでと])/g],
+        ['所', 'ところ', /(?<![一-龠々])所(?=[がをにへもはだでと])/g, /ところ(?=[がをにへもはだでと])/g],
+        ['出来る', 'できる', /出来(?=る|た|て|ない|ます|ません)/g, /でき(?=る|た|て|ない|ます|ません)/g],
+        ['下さい', 'ください', /下さい/g, /ください/g],
+        ['致します', 'いたします', /致し(?=ます|た|て)/g, /いたし(?=ます|た|て)/g],
+        ['分かる', 'わかる', /分か(?=る|った|って|らない)/g, /わか(?=る|った|って|らない)/g],
+        ['全て', 'すべて', /全て/g, /すべて/g],
+        ['既に', 'すでに', /既に/g, /すでに/g],
+        ['丁度', 'ちょうど', /丁度/g, /ちょうど/g],
+        ['何故', 'なぜ', /何故/g, /なぜ/g],
+        ['誰も', 'だれも', /誰も/g, /だれも/g],
+        ['言った', 'いった', /(?<![一-龠々])言っ(?=た|て)/g, /(?<![一-龠々])いっ(?=た|て)/g]
+      ];
+
+      function analyzeLocalStyle(text) {
+        const clean = stripRubyWithMap(text || '').clean;
+        const totalChars = clean.replace(/\s/g, '').length;
+        if (totalChars === 0) {
+          return { dialogueRatio: 0, issues: [] };
+        }
+
+        // セリフ（「」内）の文字数比率
+        let dialogueChars = 0;
+        const quotes = clean.match(/「[^」]*」/g) || [];
+        quotes.forEach((q) => {
+          dialogueChars += q.replace(/\s/g, '').length;
+        });
+        const dialogueRatio = Math.min(100, Math.round((dialogueChars / totalChars) * 100));
+
+        const issues = [];
+
+        // 1. 表記ゆれペア検出
+        ORTHO_PAIRS.forEach(([kanjiLabel, hiraLabel, kanjiRegex, hiraRegex]) => {
+          const kMatches = clean.match(kanjiRegex) || [];
+          const hMatches = clean.match(hiraRegex) || [];
+          if (kMatches.length > 0 && hMatches.length > 0) {
+            issues.push({
+              kind: '表記ゆれ',
+              title: `「${kanjiLabel}」(${kMatches.length}回) と「${hiraLabel}」(${hMatches.length}回) が混在`,
+              detail: `同一章内で漢字表記とひらがな表記が混在しています。どちらかに統一すると文章の整然さが高まります。`,
+              sample: `${kanjiLabel} / ${hiraLabel}`
+            });
+          }
+        });
+
+        // 2. 地の文の連続同一文末検出（3文連続）
+        const sentences = clean
+          .split(/[。！？\n]+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 4 && !s.startsWith('「'));
+        let streak = 1;
+        let lastEnding = '';
+        for (let i = 0; i < sentences.length; i++) {
+          const ending = sentences[i].slice(-2);
+          if (ending === lastEnding) {
+            streak++;
+            if (streak === 3) {
+              issues.push({
+                kind: '文末連続',
+                title: `文末「〜${ending}。」が3文以上連続しています`,
+                detail: `該当付近: 「${sentences[i].slice(0, 28)}…」`,
+                sample: sentences[i]
+              });
+            }
+          } else {
+            streak = 1;
+            lastEnding = ending;
+          }
+        }
+
+        return { dialogueRatio, issues };
+      }
+
+      function updateLocalStyleMetrics(text) {
+        const res = analyzeLocalStyle(text);
+        cachedStyleIssues = res.issues;
+        $('dialogueRatioBadge').textContent = `💬 セリフ率 ${res.dialogueRatio}%`;
+        $('styleIssueCountBadge').textContent = res.issues.length;
+      }
+
+      // ==================== リアルタイムオーバーレイ描画同期＆座標追従 ====================
       function renderEditorBackdrop() {
         const ch = getActiveChapter();
         const text = ch.content || '';
@@ -1134,6 +1476,7 @@
         $('editorBackdrop').innerHTML = html;
         syncEditorScroll();
         updateEditorMetrics();
+        updateLocalStyleMetrics(text);
       }
 
       function formatPlainSegment(segment, baseSet) {
@@ -1184,7 +1527,24 @@
           `・Flashモデル目安コスト: 約 ${estCostYen} 円 / 回`;
       }
 
+      // ミラー要素を用いたテキスト内の正確なピクセル座標計測
+      function measureTextOffsetCoords(text, charIndex) {
+        const mirror = $('caretMirror');
+        const ta = $('editorTextarea');
+        mirror.style.width = `${ta.clientWidth}px`;
+        const before = escHtml(text.slice(0, charIndex));
+        const after = escHtml(text.slice(charIndex, charIndex + 1) || ' ');
+        mirror.innerHTML = `${before}<span id="caretAnchorSpan">${after}</span>`;
+        const anchor = $('caretAnchorSpan');
+        if (!anchor) return { top: 40, left: 28 };
+        return {
+          top: anchor.offsetTop - ta.scrollTop,
+          left: anchor.offsetLeft - ta.scrollLeft
+        };
+      }
+
       function handleEditorCursorOrClick() {
+        if (isComposing) return;
         const ta = $('editorTextarea');
         const caret = ta.selectionStart;
         $('cursorPosLabel').textContent = `${caret}文字目`;
@@ -1196,13 +1556,13 @@
         for (const iss of openIssues) {
           const range = findQuoteRange(text, iss.quotedText);
           if (range && caret >= range.start && caret <= range.end) {
-            openPopoverForIssue(iss.id);
+            openPopoverForIssue(iss.id, range.start);
             return;
           }
         }
       }
 
-      function openPopoverForIssue(issueId) {
+      function openPopoverForIssue(issueId, anchorCharIndex = null) {
         const ch = getActiveChapter();
         const iss = (ch.issues || []).find((i) => i.id === issueId && i.status === 'open');
         if (!iss) return;
@@ -1224,9 +1584,30 @@
         $('btnPopoverApply').disabled = !iss.suggestion;
 
         const pop = $('inlinePopover');
+        const wrapper = $('editorWrapper');
         pop.classList.remove('hidden');
-        pop.style.right = '24px';
-        pop.style.bottom = '20px';
+
+        // 該当文字位置の真下（下部スペース不足時は真上）に追従配置
+        const targetIdx =
+          anchorCharIndex !== null
+            ? anchorCharIndex
+            : findQuoteRange(ch.content, iss.quotedText)?.start ?? 0;
+        const coords = measureTextOffsetCoords(ch.content || '', targetIdx);
+        const popW = pop.offsetWidth || 340;
+        const popH = pop.offsetHeight || 220;
+        const maxW = wrapper.clientWidth;
+        const maxH = wrapper.clientHeight;
+
+        const left = Math.max(12, Math.min(coords.left, maxW - popW - 16));
+        let top = coords.top + 36;
+        if (top + popH > maxH - 12) {
+          top = Math.max(12, coords.top - popH - 12);
+        }
+
+        pop.style.right = 'auto';
+        pop.style.bottom = 'auto';
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
       }
 
       function hidePopover() {
@@ -1257,7 +1638,79 @@
         showToast('修正案を本文に適用しました', 'success');
       }
 
-      // ==================== AI API 通信 ====================
+      // ==================== 一括修正プレビュー＆適用 ====================
+      function openBatchApplyModal() {
+        const ch = getActiveChapter();
+        const candidates = (ch.issues || []).filter(
+          (i) => i.status === 'open' && i.suggestion && findQuoteRange(ch.content, i.quotedText)
+        );
+        if (candidates.length === 0) {
+          return showToast('自動置換可能な修正案がありません', 'info');
+        }
+
+        const list = $('batchApplyList');
+        list.innerHTML = '';
+        candidates.forEach((iss) => {
+          const row = document.createElement('label');
+          row.className = 'flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 cursor-pointer';
+          row.innerHTML = `
+            <input type="checkbox" value="${iss.id}" checked class="batch-apply-chk mt-1 rounded text-indigo-600" />
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="font-bold text-indigo-500">${escHtml(iss.settingName)}（${escHtml(iss.type)}）</div>
+              <div class="text-[11px] text-slate-500">${escHtml(iss.reason)}</div>
+              <div class="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-serif leading-relaxed">
+                ${buildDiffHtml(iss.quotedText, iss.suggestion)}
+              </div>
+            </div>
+          `;
+          list.appendChild(row);
+        });
+        openModal('modalBatchApply');
+      }
+
+      function executeBatchApply() {
+        const ch = getActiveChapter();
+        const selectedIds = new Set(
+          Array.from(document.querySelectorAll('.batch-apply-chk:checked')).map((el) => el.value)
+        );
+        if (selectedIds.size === 0) {
+          closeModal('modalBatchApply');
+          return;
+        }
+
+        // 後ろの文字位置から順に置換することでインデックスズレを防止
+        const targets = (ch.issues || [])
+          .filter((i) => selectedIds.has(i.id) && i.status === 'open' && i.suggestion)
+          .map((i) => ({ issue: i, range: findQuoteRange(ch.content, i.quotedText) }))
+          .filter((item) => item.range !== null)
+          .sort((a, b) => b.range.start - a.range.start);
+
+        if (targets.length === 0) {
+          closeModal('modalBatchApply');
+          return showToast('該当箇所が見つかりませんでした', 'warn');
+        }
+
+        pushUndoSnapshot(`${targets.length}件の一括修正適用`);
+        let updatedText = ch.content;
+        targets.forEach(({ issue, range }) => {
+          updatedText = updatedText.slice(0, range.start) + issue.suggestion + updatedText.slice(range.end);
+          issue.status = 'resolved';
+        });
+
+        ch.content = updatedText;
+        $('editorTextarea').value = ch.content;
+        hidePopover();
+        closeModal('modalBatchApply');
+        renderIssues();
+        renderEditorBackdrop();
+        saveState(`● ${targets.length}件を一括修正しました`);
+        showToast(`${targets.length}件の修正案を一括適用しました`, 'success');
+      }
+<!-- ==================== [PART 4/5 ここまで] Part 5/5 へ続く ==================== -->
+
+<!-- ==================== [PART 5/5 ここから] ==================== -->
+
+      // ==================== AI API 通信基盤 ====================
       async function callGeminiAI(systemPrompt, userPrompt, expectJson = false) {
         const cfg = state.apiConfig;
         if (cfg.mode === 'direct') {
@@ -1311,7 +1764,7 @@
         return JSON.parse(cleaned);
       }
 
-      // ==================== AI整合性チェック ====================
+      // ==================== AI整合性チェック実行 ====================
       async function runConsistencyCheck(mode = 'full') {
         const proj = getActiveProject();
         const ch = getActiveChapter();
@@ -1369,7 +1822,7 @@
           .join('\n');
 
         const sysPrompt =
-          'あなたは長編小説の校閲担当です。設定DB・過去章要約・キャラ状態ログを基準に、対象テキストの矛盾や違和感を検出してください。\n' +
+          'あなたは長編小説の専門校閲担当です。設定DB・過去章要約・キャラ状態ログを基準に、対象テキストの矛盾や違和感を検出してください。\n' +
           `検査方針: ${presetInstruction}\n` +
           '出力は必ず次のJSON形式のみで返してください: {"issues":[{"settingName":"関連設定名","severity":"high|medium|low","type":"矛盾種別","quotedText":"原文の該当フレーズ(15〜60文字で一字一句変えず抽出)","reason":"矛盾の具体的根拠","suggestion":"設定に整合させた自然な修正案"}]}\n' +
           '矛盾がなければ {"issues":[]} を返してください。';
@@ -1384,6 +1837,7 @@
 
         setCheckLoading(true);
         try {
+          await saveChapterSnapshot(ch, 'AI整合性チェック実行前');
           const result = await callGeminiAI(sysPrompt, userPrompt, true);
           const rawIssues = Array.isArray(result?.issues) ? result.issues : [];
           const mapped = rawIssues.map((item) => ({
@@ -1541,6 +1995,74 @@
         });
       }
 
+      // ==================== 設定DB内の重複・矛盾AI整理 ====================
+      async function auditSettingsDatabase() {
+        const proj = getActiveProject();
+        if (proj.settings.length < 2) {
+          return showToast('監査するには設定が2件以上登録されている必要があります', 'info');
+        }
+        const btn = $('btnAuditSettingsDb');
+        btn.disabled = true;
+        btn.textContent = '監査中...';
+        try {
+          const listStr = proj.settings
+            .map((s) => `ID=${s.id} | [${s.category}] ${s.name} (別名:${(s.aliases || []).join(',')}): ${s.description}`)
+            .join('\n');
+          const sys =
+            '提供された設定DBリストを精査し、重複している設定項目や、内容が矛盾している項目ペアを検出してください。\n' +
+            '出力JSON形式: {"audits":[{"primaryId":"残す設定のID","duplicateId":"統合・削除する設定のID(矛盾指摘のみならnull)","issueTitle":"重複または矛盾の概要","mergedName":"統合後の名称","mergedDescription":"整理・統合した詳細説明"}]}';
+          const res = await callGeminiAI(sys, listStr, true);
+          const audits = Array.isArray(res?.audits) ? res.audits : [];
+          renderAuditModal(audits);
+          openModal('modalAuditSettings');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🧹 重複・矛盾AI整理';
+        }
+      }
+
+      function renderAuditModal(audits) {
+        const box = $('auditResultList');
+        if (audits.length === 0) {
+          box.innerHTML = `<div class="text-xs text-emerald-500 text-center py-6 font-semibold">✓ 設定DB内に重複や矛盾は見つかりませんでした！</div>`;
+          return;
+        }
+        box.innerHTML = '';
+        audits.forEach((au) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2 text-xs';
+          card.innerHTML = `
+            <div class="font-bold text-amber-500">⚠ ${escHtml(au.issueTitle)}</div>
+            <div class="text-[11px] font-semibold">統合・整理案（${escHtml(au.mergedName)}）:</div>
+            <textarea rows="2" class="audit-merged-desc w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs">${escHtml(au.mergedDescription)}</textarea>
+            <div class="flex justify-end">
+              <button class="btn-apply-audit px-3 py-1 rounded bg-teal-600 hover:bg-teal-500 text-white font-bold">✓ この内容で統合・更新する</button>
+            </div>
+          `;
+          const descEl = card.querySelector('.audit-merged-desc');
+          const applyBtn = card.querySelector('.btn-apply-audit');
+          applyBtn.onclick = () => {
+            const proj = getActiveProject();
+            const primary = proj.settings.find((s) => s.id === au.primaryId);
+            if (primary) {
+              primary.name = au.mergedName || primary.name;
+              primary.description = descEl.value.trim();
+            }
+            if (au.duplicateId && au.duplicateId !== au.primaryId) {
+              proj.settings = proj.settings.filter((s) => s.id !== au.duplicateId);
+            }
+            renderSettingsList();
+            saveState('● 設定DBを整理しました');
+            applyBtn.disabled = true;
+            applyBtn.textContent = '✓ 適用済み';
+            applyBtn.className = 'px-3 py-1 rounded bg-slate-600 text-white font-bold';
+          };
+          box.appendChild(card);
+        });
+      }
+
       // ==================== 設定AI照会チャット ====================
       async function sendChatQuery(questionText) {
         const q = (questionText || $('chatInput').value).trim();
@@ -1577,7 +2099,7 @@
         box.scrollTop = box.scrollHeight;
       }
 
-      // ==================== UI レンダリング ====================
+      // ==================== UI レンダリング群 ====================
       function renderAll() {
         applyTheme();
         updateApiStatusDot();
@@ -1783,10 +2305,15 @@
         const ch = getActiveChapter();
         const all = ch.issues || [];
         const openCount = all.filter((i) => i.status === 'open').length;
+        const batchCount = all.filter(
+          (i) => i.status === 'open' && i.suggestion && findQuoteRange(ch.content, i.quotedText)
+        ).length;
 
         $('openIssueCountBadge').textContent = openCount;
         $('mobileIssueBadge').textContent = openCount;
         $('exceptionCountBadge').textContent = (proj.exceptions || []).length;
+        $('batchApplyCountBadge').textContent = batchCount;
+        $('btnBatchApplyOpen').disabled = batchCount === 0;
 
         const filtered = all.filter((i) => (issueFilter === 'open' ? i.status === 'open' : i.status !== 'open'));
         const list = $('issueList');
@@ -1839,7 +2366,7 @@
               ta.focus();
               ta.setSelectionRange(range.start, range.end);
               switchMobilePane('center');
-              if (iss.status === 'open') openPopoverForIssue(iss.id);
+              if (iss.status === 'open') openPopoverForIssue(iss.id, range.start);
             }
           };
 
@@ -1853,7 +2380,7 @@
         });
       }
 
-      // ==================== モーダル・マトリクス・相関図 ====================
+      // ==================== モーダル・各種専門ビュー操作 ====================
       const openModal = (id) => $(id).classList.remove('hidden');
       const closeModal = (id) => $(id).classList.add('hidden');
 
@@ -2009,6 +2536,78 @@
           nodes.length > 0 ? svg : `<div class="text-xs text-slate-400">キャラクター設定を登録すると相関図が描画されます</div>`;
       }
 
+      // 縦書き推敲ビュー
+      function openVerticalPreview() {
+        const ch = getActiveChapter();
+        $('verticalViewTitle').textContent = ch.title || '無題の章';
+        $('verticalViewBody').style.fontSize = $('verticalFontSizeSelect').value || '17px';
+        $('verticalViewBody').textContent = ch.content || '（本文がまだ入力されていません）';
+        openModal('modalVerticalView');
+      }
+
+      // ローカル文体・表記ゆれ診断モーダル
+      function openStyleCheckModal() {
+        const ch = getActiveChapter();
+        const res = analyzeLocalStyle(ch.content || '');
+        cachedStyleIssues = res.issues;
+        $('styleCheckSummary').textContent = `現在の章のセリフ比率: ${res.dialogueRatio}%（推奨目安 30〜60%） / 検出された表記ゆれ・文末連続: ${res.issues.length}件`;
+
+        const box = $('styleCheckResultList');
+        if (res.issues.length === 0) {
+          box.innerHTML = `<div class="text-emerald-500 font-semibold text-center py-6">✓ 顕著な表記ゆれや文末の連続は見つかりませんでした。</div>`;
+        } else {
+          box.innerHTML = res.issues
+            .map(
+              (item) => `
+              <div class="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-500">${escHtml(item.kind)}</span>
+                  <span class="font-bold">${escHtml(item.title)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">${escHtml(item.detail)}</p>
+              </div>`
+            )
+            .join('');
+        }
+        openModal('modalStyleCheck');
+      }
+
+      // 保存世代スナップショット履歴モーダル
+      async function openHistoryModal() {
+        const ch = getActiveChapter();
+        $('historyChapterTitle').textContent = ch.title;
+        const snaps = await getChapterSnapshots(ch.id);
+        const box = $('historySnapshotList');
+        if (snaps.length === 0) {
+          box.innerHTML = `<div class="text-slate-400 text-center py-6">この章の保存スナップショットはまだありません（執筆またはチェック時に自動記録されます）。</div>`;
+        } else {
+          box.innerHTML = '';
+          snaps.forEach((s) => {
+            const dt = new Date(s.createdAt).toLocaleString('ja-JP');
+            const card = document.createElement('div');
+            card.className = 'p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5';
+            card.innerHTML = `
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-indigo-500">${dt} <span class="text-[10px] text-slate-400">(${escHtml(s.note)})</span></span>
+                <button class="btn-restore-snap px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]">この世代に復元</button>
+              </div>
+              <div class="text-[11px] text-slate-500 font-serif line-clamp-2">${escHtml(s.content.slice(0, 140))}</div>
+            `;
+            card.querySelector('.btn-restore-snap').onclick = () => {
+              pushUndoSnapshot('世代スナップショット復元');
+              ch.content = s.content;
+              $('editorTextarea').value = ch.content;
+              renderEditorBackdrop();
+              closeModal('modalHistory');
+              saveState('● 過去世代から復元しました');
+              showToast(`${dt} の世代に本文を復元しました`, 'success');
+            };
+            box.appendChild(card);
+          });
+        }
+        openModal('modalHistory');
+      }
+
       function switchMobilePane(target) {
         const panes = { left: $('paneLeft'), center: $('paneCenter'), right: $('paneRight') };
         const tabs = { left: $('mobileTabLeft'), center: $('mobileTabCenter'), right: $('mobileTabRight') };
@@ -2023,8 +2622,6 @@
 
       // ==================== イベント登録 ====================
       function bindEvents() {
-        $('btnResetSampleData').textContent = '全データを初期化（空のプロジェクトに戻す）';
-
         $('btnToggleTheme').onclick = () => {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
           applyTheme();
@@ -2032,7 +2629,16 @@
         };
 
         $('btnUndo').onclick = executeUndo;
+        $('btnOpenVerticalView').onclick = openVerticalPreview;
+        $('verticalFontSizeSelect').onchange = (e) => {
+          $('verticalViewBody').style.fontSize = e.target.value;
+        };
+        $('btnOpenStyleCheck').onclick = openStyleCheckModal;
+        $('btnOpenHistory').onclick = openHistoryModal;
+        $('btnBatchApplyOpen').onclick = openBatchApplyModal;
+        $('btnConfirmBatchApply').onclick = executeBatchApply;
 
+        // 作品切替＆新規作成
         $('projectSelect').onchange = (e) => {
           state.activeProjectId = e.target.value;
           undoStack = [];
@@ -2067,6 +2673,7 @@
           saveState('● 新規作品を作成しました');
         };
 
+        // 左ペインタブ
         const leftTabs = [
           ['tabBtnChapters', 'tabContentChapters'],
           ['tabBtnSettings', 'tabContentSettings'],
@@ -2084,6 +2691,7 @@
           };
         });
 
+        // 右ペインタブ
         $('tabBtnIssues').onclick = () => {
           $('tabContentIssues').classList.remove('hidden');
           $('tabContentChat').classList.add('hidden');
@@ -2097,6 +2705,7 @@
           $('tabBtnIssues').classList.remove('border-indigo-500', 'text-indigo-600', 'dark:text-indigo-400', 'bg-indigo-500/5');
         };
 
+        // あらすじ・章追加・要約
         $('synopsisInput').oninput = (e) => {
           getActiveProject().synopsis = e.target.value;
           scheduleSave();
@@ -2117,11 +2726,26 @@
         };
         $('btnAutoSummarize').onclick = autoSummarizeChapter;
 
+        // エディタ入力・日本語IME変換制御・スクロール＆カーソル同期
         const ta = $('editorTextarea');
-        ta.oninput = () => {
+        ta.addEventListener('compositionstart', () => {
+          isComposing = true;
+          ta.classList.add('is-composing');
+        });
+        ta.addEventListener('compositionend', () => {
+          isComposing = false;
+          ta.classList.remove('is-composing');
           const ch = getActiveChapter();
           ch.content = ta.value;
           renderEditorBackdrop();
+          scheduleSave();
+        });
+        ta.oninput = () => {
+          const ch = getActiveChapter();
+          ch.content = ta.value;
+          if (!isComposing) {
+            renderEditorBackdrop();
+          }
           scheduleSave();
         };
         ta.onscroll = syncEditorScroll;
@@ -2136,10 +2760,12 @@
         };
         $('toggleRubyStrip').onchange = renderEditorBackdrop;
 
+        // チェック実行ボタン群
         $('btnRunCheck').onclick = () => runConsistencyCheck('full');
         $('btnCheckDiffOnly').onclick = () => runConsistencyCheck('diff');
         $('btnCheckSelection').onclick = () => runConsistencyCheck('selection');
 
+        // インラインポップオーバー操作
         $('btnPopoverClose').onclick = hidePopover;
         $('btnPopoverApply').onclick = () => {
           if (activePopoverIssueId) applySuggestionToChapter(activePopoverIssueId);
@@ -2151,10 +2777,12 @@
         $('btnPopoverPrev').onclick = () => cyclePopoverIssue(-1);
         $('btnPopoverNext').onclick = () => cyclePopoverIssue(1);
 
+        // 設定DB操作
         $('settingSearchInput').oninput = renderSettingsList;
         $('settingCategoryFilter').onchange = renderSettingsList;
         $('btnAddSetting').onclick = () => openSettingEditModal(null);
         $('btnExtractSettings').onclick = extractSettingsFromChapter;
+        $('btnAuditSettingsDb').onclick = auditSettingsDatabase;
 
         $('btnSaveSetting').onclick = () => {
           const name = $('settingEditName').value.trim();
@@ -2203,6 +2831,7 @@
           saveState('● 設定を削除しました');
         };
 
+        // 他作品から設定インポート
         const openImportHandler = () => {
           const others = state.projects.filter((p) => p.id !== state.activeProjectId);
           if (others.length === 0) {
@@ -2235,6 +2864,7 @@
           showToast(`${count}件の設定を取り込みました`, 'success');
         };
 
+        // 伏線・キャラ状態操作
         $('btnAddForeshadow').onclick = () => openForeshadowModal(null);
         $('btnSaveForeshadow').onclick = () => {
           const title = $('foreshadowTitle').value.trim();
@@ -2296,6 +2926,7 @@
           saveState();
         };
 
+        // 俯瞰マトリクスモーダル
         const openMatrix = () => {
           renderMatrixAndGraph();
           openModal('modalMatrix');
@@ -2315,6 +2946,7 @@
           $('matrixViewTabTable').classList.remove('bg-white', 'dark:bg-slate-700', 'shadow-sm');
         };
 
+        // 指摘フィルタ＆例外リスト
         $('filterIssueOpen').onclick = () => {
           issueFilter = 'open';
           $('filterIssueOpen').classList.add('bg-white', 'dark:bg-slate-700', 'shadow-sm');
@@ -2351,6 +2983,7 @@
           showToast('例外ルールとして記憶しました', 'success');
         };
 
+        // 設定AI照会チャット
         $('btnSendChat').onclick = () => sendChatQuery();
         $('chatInput').onkeydown = (e) => {
           if (e.key === 'Enter') sendChatQuery();
@@ -2359,6 +2992,7 @@
           btn.onclick = () => sendChatQuery(btn.dataset.quickPrompt);
         });
 
+        // 入出力＆バックアップ
         $('btnOpenBackup').onclick = () => openModal('modalBackup');
         $('fileImportInput').onchange = (e) => {
           const file = e.target.files?.[0];
@@ -2391,7 +3025,11 @@
         };
 
         $('btnExportJson').onclick = () => {
-          downloadBlob(JSON.stringify(state, null, 2), `loreguard_backup_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+          downloadBlob(
+            JSON.stringify(state, null, 2),
+            `loreguard_v5_backup_${new Date().toISOString().slice(0, 10)}.json`,
+            'application/json'
+          );
         };
 
         $('jsonRestoreInput').onchange = (e) => {
@@ -2425,6 +3063,7 @@
           showToast('空のプロジェクト状態に初期化しました', 'info');
         };
 
+        // AI接続設定
         $('btnOpenSettings').onclick = () => {
           $('apiModeSelect').value = state.apiConfig.mode;
           $('geminiApiKeyInput').value = state.apiConfig.apiKey || '';
@@ -2449,10 +3088,12 @@
           showToast('AI接続設定を保存しました', 'success');
         };
 
+        // モバイルナビゲーション
         $('mobileTabLeft').onclick = () => switchMobilePane('left');
         $('mobileTabCenter').onclick = () => switchMobilePane('center');
         $('mobileTabRight').onclick = () => switchMobilePane('right');
 
+        // モーダル共通閉じるボタン
         document.querySelectorAll('[data-close-modal]').forEach((btn) => {
           btn.onclick = () => closeModal(btn.dataset.closeModal);
         });
@@ -2503,23 +3144,66 @@
         URL.revokeObjectURL(url);
       }
 
-      function setupPwaManifest() {
-        const manifest = {
-          name: 'LoreGuard v4 — 設定矛盾・整合性チェックAIエディタ',
-          short_name: 'LoreGuard',
-          start_url: '.',
-          display: 'standalone',
-          background_color: '#0f172a',
-          theme_color: '#0f172a'
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        $('pwaManifest').href = URL.createObjectURL(blob);
+      // ==================== Canvas 動的PWAアイコン＆マニフェスト生成 ====================
+      function setupPwaManifestAndIcon() {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 512;
+          canvas.height = 512;
+          const ctx = canvas.getContext('2d');
+          const grad = ctx.createLinearGradient(0, 0, 512, 512);
+          grad.addColorStop(0, '#4f46e5');
+          grad.addColorStop(1, '#0284c7');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 512, 512, 96);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 210px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('LG', 256, 270);
+
+          const iconDataUrl = canvas.toDataURL('image/png');
+          $('appleTouchIcon').href = iconDataUrl;
+
+          const manifest = {
+            name: 'LoreGuard v5 — 設定矛盾・整合性チェックAIエディタ',
+            short_name: 'LoreGuard',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#0f172a',
+            icons: [
+              {
+                src: iconDataUrl,
+                sizes: '512x512',
+                type: 'image/png',
+                purpose: 'any maskable'
+              }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          $('pwaManifest').href = URL.createObjectURL(blob);
+        } catch (e) {
+          console.warn('PWA icon setup skipped:', e);
+        }
       }
 
-      setupPwaManifest();
-      bindEvents();
-      renderAll();
+      // ==================== 非同期初期化 ====================
+      async function initApp() {
+        setupPwaManifestAndIcon();
+        const saved = await idbLoadState();
+        if (saved && Array.isArray(saved.projects) && saved.projects.length > 0) {
+          state = saved;
+        }
+        bindEvents();
+        renderAll();
+      }
+
+      initApp();
     })();
   </script>
 </body>
-</html>  
+</html>
